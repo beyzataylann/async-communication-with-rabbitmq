@@ -27,7 +27,7 @@ public class RabbitMQProducer {
 
     public void sendMessage(String message){
 
-        LOGGER.info(String.format("Message sent : %s",message));
+        LOGGER.info(String.format("Mesaj gönderildi : %s",message));
         rabbitTemplate.convertAndSend(exchange, routingKey, message);
 
     }
