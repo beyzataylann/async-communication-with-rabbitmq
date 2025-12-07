@@ -1,154 +1,55 @@
-# 📨 Spring Boot + RabbitMQ Message Publisher
+# Spring Boot + RabbitMQ (Text & JSON)
 
-Bu proje, **Spring Boot** ve **RabbitMQ** kullanarak hem düz metin (String) hem de JSON nesnelerini (User DTO) mesaj kuyruğuna göndermeyi gösteren basit bir örnektir.
+This service publishes text and JSON messages to RabbitMQ and logs anything consumed from the queues. It uses separate templates for plain text and JSON payloads, enables publisher confirms/returns, and validates both configuration and inbound requests.
 
----
+## Features
+- Topic exchange with durable queues for text and JSON payloads.
+- Split RabbitTemplates: plain text uses the default converter; JSON uses `Jackson2JsonMessageConverter`.
+- Publisher confirms/returns are enabled and logged.
+- Bean-validated configuration and request payloads with simple error responses.
+- Consumers log any received message for quick verification.
 
-##  Özellikler
-
-- RabbitMQ ile **asenkron mesaj gönderimi**
-- Hem **String** hem de **JSON (User nesnesi)** desteği
-- `RabbitTemplate` ile otomatik **serileştirme**
-- `Jackson2JsonMessageConverter` kullanımı
-- **REST API** endpoint’leri üzerinden kolay test imkânı
-
----
-
-##  Proje Yapısı
-
-```
-springboot_rabbitmq/
-├── config/
-│   └── RabbitMQConfig.java
-├── controller/
-│   ├── MessageController.java
-│   └── MessageJsonController.java
-├── dto/
-│   └── User.java
-├── publisher/
-│   ├── RabbitMQProducer.java
-│   └── RabbitMQJsonProducer.java
-└── SpringbootRabbitmqApplication.java
-```
-
----
-
-##  Kurulum
-
-### 1. RabbitMQ’yu çalıştır
-Docker kullanıyorsan terminalde aşağıdaki komutu çalıştır:
-
-```bash
-docker run -d   --name rabbitmq   -p 5672:5672   -p 15672:15672   rabbitmq:3-management
-```
-
-🔹 Yönetim paneli: [http://localhost:15672](http://localhost:15672)  
-🔹 Kullanıcı adı: `guest`  
-🔹 Parola: `guest`
-
----
-
-### 2️. `application.properties`
-
-`src/main/resources/application.properties` dosyanı şu şekilde yapılandır:
+## Configuration
+Update `src/main/resources/application.properties` as needed:
 
 ```properties
-spring.application.name=springboot-rabbitmq
 spring.rabbitmq.host=localhost
 spring.rabbitmq.port=5672
 spring.rabbitmq.username=guest
 spring.rabbitmq.password=guest
+spring.rabbitmq.publisher-confirm-type=correlated
+spring.rabbitmq.publisher-returns=true
 
-rabbitmq.queue.name=queue_demo
-rabbitmq.exchange.name=exchange_demo
-rabbitmq.routing.key=routing_key_demo
-rabbitmq.jsonQueue.name=jsonQueue_demo
-rabbitmq.routingJson.key=routingJson_key_demo
+rabbitmq.queue-name=queue_demo
+rabbitmq.exchange-name=exchange_demo
+rabbitmq.routing-key=routing_key_demo
+rabbitmq.json-queue-name=jsonQueue_demo
+rabbitmq.routing-json-key=routingJson_key_demo
 ```
 
----
+All `rabbitmq.*` settings are required at startup.
 
-### 3. Projeyi çalıştır
+## API
+- `GET /api/messages/publish?message=hello` — publish a plain text message.
+- `POST /api/messages/publish/json` — publish a JSON message.
 
-```bash
-mvn spring-boot:run
-```
-
-veya IntelliJ / Eclipse üzerinden ana sınıfı (`SpringbootRabbitmqApplication.java`) çalıştır.
-
----
-
-##  Config Sınıfı: `RabbitMQConfig.java`
-
-Bu sınıf, **exchange**, **queue**, **binding** ve **JSON message converter** bileşenlerini yapılandırır.
-
-- `Jackson2JsonMessageConverter()` → JSON serileştirme
-- `TopicExchange()` → mesaj yönlendirmesi
-- `Queue()` → kuyruğu oluşturur
-- `Binding()` → routing key ile eşleştirir
-
----
-
-##  API Endpoint’leri
-
-### 1️. Düz Mesaj Gönderimi
-
-**Endpoint:**
-```
-GET /api/publish?message=Merhaba
-```
-
-**Açıklama:**  
-Girilen metin RabbitMQ’ya gönderilir.
-
-**RabbitMQ Kuyruğu:** `queue_demo`
-
----
-
-### 2. JSON Mesaj Gönderimi
-
-**Endpoint:**
-```
-POST /api/Json/publish
-```
-
-**Body (JSON):**
+Example body:
 ```json
 {
   "id": 1,
-  "firstName": "Beyza",
-  "lastName": "Taylan"
+  "firstName": "Jane",
+  "lastName": "Doe"
 }
 ```
 
-**RabbitMQ Kuyruğu:** `jsonQueue_demo`
+Validation errors are returned as `400 Bad Request` with a small JSON object describing the fields.
 
----
+## Running
+- Start RabbitMQ (example: `docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:3-management`).
+- Run the app: `./mvnw spring-boot:run`.
 
-##  Log Çıktısı Örneği
-
-Konsolda başarılı gönderim sonrası şu şekilde bir çıktı görülür:
-
+## Tests
+Unit and MVC slice tests cover producer delegation and API validation without requiring a broker:
 ```
-INFO  c.b.springboot_rabbitmq.publisher.RabbitMQProducer : Mesaj gönderildi : Merhaba
-INFO  c.b.springboot_rabbitmq.publisher.RabbitMQJsonProducer : Mesaj(json) gönderildi : User(id=1, firstName=Beyza, lastName=Taylan)
+./mvnw test
 ```
-
----
-
-##  Geliştirme Fikirleri
-
-- `@RabbitListener` ekleyerek **consumer** (dinleyici) tarafı oluşturabilirsin.
-- Gönderilen mesajları veri tabanına kaydedip geçmiş oluşturabilirsin.
-- Swagger/OpenAPI dokümantasyonu ile endpoint’leri görselleştirebilirsin.
-
----
-
-
-##  Gereksinimler
-
-- Java 17+
-- Maven 3+
-- Docker (isteğe bağlı)
-- RabbitMQ 3.x (Management plugin etkin)
-
