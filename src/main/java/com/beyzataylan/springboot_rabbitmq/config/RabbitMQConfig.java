@@ -1,74 +1,96 @@
 package com.beyzataylan.springboot_rabbitmq.config;
 
-import org.springframework.amqp.core.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
-import org.springframework.amqp.support.converter.MessageConversionException;
 import org.springframework.amqp.support.converter.MessageConverter;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
+@EnableConfigurationProperties(RabbitProperties.class)
 public class RabbitMQConfig {
-    @Value("${rabbitmq.queue.name}")
-    private String queue;
 
-    @Value("${rabbitmq.exchange.name}")
-    private String exchange;
+    private static final Logger LOGGER = LoggerFactory.getLogger(RabbitMQConfig.class);
 
-    @Value("${rabbitmq.routing.key}")
-    private String routingKey;
+    private final RabbitProperties properties;
 
-    @Value("${rabbitmq.jsonQueue.name}")
-    private String jsonQueue;
-
-    @Value("${rabbitmq.routingJson.key}")
-    private String routingJsonKey;
-
-
-
-    @Bean
-    public Queue jsonQueue(){
-        return new Queue(jsonQueue);
-    }
-    @Bean
-    public Queue queue(){
-        return new Queue(queue);
+    public RabbitMQConfig(RabbitProperties properties) {
+        this.properties = properties;
     }
 
     @Bean
-    public TopicExchange exchange(){
-        return new TopicExchange(exchange);
+    public Queue jsonQueue() {
+        return new Queue(properties.getJsonQueueName());
     }
 
+    @Bean
+    public Queue queue() {
+        return new Queue(properties.getQueueName());
+    }
 
     @Bean
-    public Binding binding(){
+    public TopicExchange exchange() {
+        return new TopicExchange(properties.getExchangeName());
+    }
+
+    @Bean
+    public Binding binding() {
         return BindingBuilder
                 .bind(queue())
                 .to(exchange())
-                .with(routingKey);
+                .with(properties.getRoutingKey());
     }
 
     @Bean
-    public Binding jsonBinding(){
+    public Binding jsonBinding() {
         return BindingBuilder
                 .bind(jsonQueue())
                 .to(exchange())
-                .with(routingJsonKey);
+                .with(properties.getRoutingJsonKey());
     }
 
     @Bean
-    public MessageConverter messageConverter(){
+    public MessageConverter jsonMessageConverter() {
         return new Jackson2JsonMessageConverter();
     }
 
-    @Bean
-    public AmqpTemplate amqpTemplate(ConnectionFactory connectionFactory){
-        RabbitTemplate rabbitTemplate = new RabbitTemplate(connectionFactory);
-        rabbitTemplate.setMessageConverter(messageConverter());
-        return rabbitTemplate;
+    @Bean(name = "textRabbitTemplate")
+    public RabbitTemplate textRabbitTemplate(ConnectionFactory connectionFactory) {
+        RabbitTemplate template = new RabbitTemplate(connectionFactory);
+        template.setMandatory(true);
+        template.setReturnsCallback(returned -> LOGGER.warn(
+                "Message returned from broker (routing key: {}, replyCode: {}, replyText: {})",
+                returned.getRoutingKey(), returned.getReplyCode(), returned.getReplyText()));
+        template.setConfirmCallback((correlationData, ack, cause) -> {
+            if (!ack) {
+                LOGGER.warn("Broker failed to ack published message: {}", cause);
+            }
+        });
+        return template;
+    }
+
+    @Bean(name = "jsonRabbitTemplate")
+    public RabbitTemplate jsonRabbitTemplate(ConnectionFactory connectionFactory, MessageConverter jsonMessageConverter) {
+        RabbitTemplate template = new RabbitTemplate(connectionFactory);
+        template.setMandatory(true);
+        template.setMessageConverter(jsonMessageConverter);
+        template.setReturnsCallback(returned -> LOGGER.warn(
+                "JSON message returned from broker (routing key: {}, replyCode: {}, replyText: {})",
+                returned.getRoutingKey(), returned.getReplyCode(), returned.getReplyText()));
+        template.setConfirmCallback((correlationData, ack, cause) -> {
+            if (!ack) {
+                LOGGER.warn("Broker failed to ack published JSON message: {}", cause);
+            }
+        });
+        // Keep confirms on separate template so string traffic remains untouched. @Rtur2003
+        return template;
     }
 }
