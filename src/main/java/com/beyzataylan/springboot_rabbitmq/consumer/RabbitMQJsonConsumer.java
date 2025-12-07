@@ -10,8 +10,8 @@ import org.springframework.stereotype.Service;
 public class RabbitMQJsonConsumer {
     private static final Logger LOGGER = LoggerFactory.getLogger(RabbitMQJsonConsumer.class);
 
-    @RabbitListener(queues = {"${rabbitmq.jsonQueue.name}"})
+    @RabbitListener(queues = {"${rabbitmq.json-queue-name}"})
     public void consumeJsonMessage(User user){
-        LOGGER.info(String.format("Mesaj(json) alındı : %s", user.toString()));
+        LOGGER.info("Received JSON message: {}", user);
     }
 }
